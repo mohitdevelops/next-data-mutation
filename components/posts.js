@@ -1,7 +1,10 @@
+"use client";
 import { formatDate } from "@/lib/format";
 import LikeButton from "./like-icon";
+import { togglePostLikeStatus } from "@/action/post";
+import { useOptimistic } from "react";
 
-function Post({ post }) {
+function Post({ post, action }) {
 	return (
 		<article className="post">
 			<div className="post-image">
@@ -19,7 +22,12 @@ function Post({ post }) {
 						</p>
 					</div>
 					<div>
-						<LikeButton />
+						<form
+							action={action.bind(null, post.id)}
+							className={post.isLiked ? "liked" : ""}
+						>
+							<LikeButton />
+						</form>
 					</div>
 				</header>
 				<p>{post.content}</p>
@@ -29,15 +37,40 @@ function Post({ post }) {
 }
 
 export default function Posts({ posts }) {
+	const [optimisticPosts, setOptimisticPosts] = useOptimistic(
+		posts,
+		(prevPost, updatedPostId) => {
+			const updatedPostIndex = prevPost.findIndex(
+				(post) => post.id === updatedPostId
+			);
+
+			if (updatedPostIndex === -1) {
+				return prevPost;
+			}
+
+			const updatedPost = { ...prevPost[updatedPostIndex] };
+			updatedPost.likes = updatedPost.likes + (updatedPost.isLiked ? -1 : 1);
+			updatedPost.isLiked = !updatedPost.isLiked;
+			const newPosts = [...prevPost];
+			newPosts[updatedPostIndex] = updatedPost;
+			return newPosts;
+		}
+	);
+
 	if (!posts || posts.length === 0) {
 		return <p>There are no posts yet. Maybe start sharing some?</p>;
 	}
 
+	async function updatePostAction(postId) {
+		setOptimisticPosts(postId);
+		await togglePostLikeStatus(postId);
+	}
+
 	return (
 		<ul className="posts">
-			{posts.map((post) => (
+			{optimisticPosts.map((post) => (
 				<li key={post.id}>
-					<Post post={post} />
+					<Post post={post} action={updatePostAction.bind(null, post.id)} />
 				</li>
 			))}
 		</ul>
